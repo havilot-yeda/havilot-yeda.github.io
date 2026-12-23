@@ -42,7 +42,6 @@ let P=null, ST=null, ci=0, D=null, Q=null;
 const blank = () => ({seen:{}, drill:{}, best:null, oral:false, total:0});
 function loadST(id){ try{ return Object.assign(blank(), JSON.parse(localStorage.getItem("kh:"+id)||"{}")); }catch(e){ return blank(); } }
 function save(){ if(!P) return; try{ localStorage.setItem("kh:"+P.id, JSON.stringify(ST)); }catch(e){} }
-function resetProgress(){ if(P && confirm("לאפס את ההתקדמות בחבילה הזו במכשיר הזה?")){ ST=blank(); ST.total=P.cards.length; save(); D=null; Q=null; route(); } }
 const cardById = id => P.cards.find(c=>c.id===id);
 /* נהלים לתרגול: כרטיסייה עם calls, או כרטיסייה עם drills:[{title,calls}] (כמה נהלים בכרטיסייה אחת) */
 const procs = () => P.cards.flatMap(c => c.drills
@@ -271,7 +270,6 @@ async function unlock(pass, remember){
     return true;
   }catch(e){ return false; }
 }
-function lockSite(){ try{ localStorage.removeItem(PASS_KEY); sessionStorage.removeItem(PASS_KEY); }catch(e){} location.reload(); }
 function renderLock(err){
   document.title = "חבילות ידע";
   $("#hdr").className = "hub";
@@ -389,19 +387,19 @@ function renderHub(){
   document.title = SITE.title || "חבילות ידע";
   $("#hdr").className = "hub";
   $("#hdr").innerHTML = `<h1>${SITE.title||"חבילות ידע"}</h1><div class="sub">${SITE.subtitle||""}</div>`;
-  const parts = PARTS(), canOpen = p => p.open || MODE === "plain";
+  const parts = PARTS().filter(p => MODE==="plain" || !p.hidden), canOpen = p => p.open || MODE === "plain";
   if(!HUB_PART){ try{ HUB_PART = localStorage.getItem("kh:part"); }catch(e){} }
   if(!parts.some(p => p.id === HUB_PART && canOpen(p))) HUB_PART = (parts.find(p => p.open) || parts[0]).id;
   const part = parts.find(p => p.id === HUB_PART);
   const list = REG.filter(r => (r.part || "flight") === part.id).sort((a,b)=>(isLocked(a.id)?1:0)-(isLocked(b.id)?1:0) || (b.featured?1:0)-(a.featured?1:0));
   $("#main").innerHTML = `
-    <div class="parts">${parts.map(p => `<button class="part${p.id===part.id?" on":""}${p.open?"":" soon"}" data-part="${p.id}" type="button">
-        ${hubIcon(p.icon, 26)}<span>${p.title}</span>${p.open?"":`<em>בקרוב</em>`}</button>`).join("")}</div>
+    ${parts.length<2 ? "" : `<div class="parts">${parts.map(p => `<button class="part${p.id===part.id?" on":""}${p.open?"":" soon"}" data-part="${p.id}" type="button">
+        ${hubIcon(p.icon, 26)}<span>${p.title}</span>${p.open?"":`<em>בקרוב</em>`}</button>`).join("")}</div>`}
     ${part.open ? "" : `<div class="warn" style="margin:10px 0">החלק הזה עוד בבנייה – מוצג כאן רק בתיקיית המקור.</div>`}
     ${list.length ? `<div class="tiles">${list.map(r => {
       if(isLocked(r.id)) return `<a class="tile locked" href="#/${r.id}"><span class="tag">${ic("lock")} בקרוב</span><div class="ico">${hubIcon(r.icon || r.id)}</div><b>${r.title}</b><small>${r.description||""}</small></a>`;
       const s = loadST(r.id), seen = Object.keys(s.seen).length, tot = s.total || 0, pct = tot ? Math.round(seen / tot * 100) : 0;
-      const tag = r.draft ? `<span class="tag draft">טיוטה</span>` : r.eval ? `<span class="tag">אבלואציה</span>` : r.featured ? `<span class="tag star">השבוע</span>` : "";
+      const tag = r.draft ? `<span class="tag draft">טיוטה</span>` : r.featured && !r.eval ? `<span class="tag star">השבוע</span>` : "";
       return `<a class="tile${r.featured?" featured":""}" href="#/${r.id}" title="${esc(r.description||"")}">
         ${tag}${(self.KH_VERSIONS||{})[r.id] ? `<span class="vtag">גרסה ${self.KH_VERSIONS[r.id]}</span>` : ""}<div class="ico">${hubIcon(r.icon || r.id)}</div><b>${r.title}</b>
         <div class="meter"><i style="width:${pct}%"></i></div><small>${r.kind==="game" ? "משחק" : tot ? (s.best!=null ? `בוחן ${s.best}%` : `${seen}/${tot} כרטיסיות`) : "חדש"}</small></a>`; }).join("")}</div>`
@@ -411,7 +409,7 @@ function renderHub(){
     if(!canOpen(p)){ toast(`"${p.title}" – בקרוב`); return; }
     HUB_PART = p.id; try{ localStorage.setItem("kh:part", p.id); }catch(e){} renderHub();
   });
-  $("#ftr").innerHTML = `<div>${SITE.footer||""}</div><div style="margin-top:8px">${reportBtn("דף הבית")}</div>${MODE==="enc"?`<div class="no-print" style="margin-top:8px"><button class="btn ghost small" onclick="lockSite()">${ic("lock")} נעילה (שכח את הסיסמה במכשיר)</button></div>`:""}${statsNote()}
+  $("#ftr").innerHTML = `<div>${SITE.footer||""}</div><div style="margin-top:8px">${reportBtn("דף הבית")}</div>${statsNote()}
     <div class="no-print" style="margin-top:10px"><a class="adminlink" href="#/admin">מסך מנהל</a></div>`;
 }
 /* חבילה נעולה (locked:true ב-registry): מוצגת בדף הבית עם מנעול, בלי תוכן. build.sh לא בונה ולא מעלה אותה.
@@ -455,10 +453,8 @@ function renderShell(tab){
     go(t==="cards" ? `#/${P.id}/cards/${ci+1}` : `#/${P.id}${t==="home"?"":"/"+t}`);
   });
   $("#main").innerHTML = `<section id="view"></section>`;
-  $("#ftr").innerHTML = `<div>${P.disclaimer||SITE.footer||""}${P.meta&&P.meta.version?` · גרסה ${P.meta.version}`:""}</div>
-    <div class="no-print" style="margin-top:8px"><button class="btn ghost small" onclick="resetProgress()">איפוס התקדמות</button> <button class="btn ghost small" onclick="printAll()">הדפסת כל הכרטיסיות</button>${MODE==="enc"?` <button class="btn ghost small" onclick="lockSite()">${ic("lock")} נעילה</button>`:""}</div>${statsNote()}`;
+  $("#ftr").innerHTML = statsNote();
 }
-function printAll(){ $("#printAll").innerHTML = P.cards.map(cardHTML).join(""); $("#printAll").querySelectorAll("details").forEach(d=>d.open=true); window.print(); }
 
 /* ---------- package home ---------- */
 function renderPkgHome(){
@@ -467,8 +463,8 @@ function renderPkgHome(){
   const chg = (P.meta && P.meta.changes) || [];   // meta.changes: [{d:"08/12", t:"מה עודכן", by:"בעקבות מה"}] – החדש ראשון
   $("#view").innerHTML=`<div class="card">${P.week?`<span class="chip">${P.week}</span>`:""}<h2>${P.title}</h2>${P.subtitle?`<div class="muted small">${P.subtitle}</div>`:""}
     ${chg.length?`<div class="changes"><b>עודכן בעקבותיכם</b>${chg.slice(0,2).map(x=>`<div>${esc(x.d||"")} · ${x.t}${x.by?` <span class="muted">(${x.by})</span>`:""}</div>`).join("")}</div>`:""}
-    ${(REG.find(r=>r.id===P.id)||{}).eval?`<div class="warn" style="margin:8px 0">חבילה באבלואציה – כל טעות, ניסוח לא ברור או שאלה בעייתית: לחצו על הדגל ${ic("flag")} בפינת המסך, בכל מסך.</div>`:""}
-    ${P.home ? (P.homeNote?`<p class="muted">${P.homeNote}</p>`:"") : `<p class="muted">כ-15 דקות: כרטיסיות${has("drill")?', תרגול נדב"ר':""}${has("quiz")?" ובוחן":""}. אחרי פתיחה ראשונה עובד גם בלי אינטרנט.</p>
+    ${(REG.find(r=>r.id===P.id)||{}).eval?`<button type="button" class="warn warnbtn no-print" onclick="openReport('דף החבילה')">מצאת טעות - לחץ ודווח</button>`:""}
+    ${P.home ? (P.homeNote?`<p class="muted">${P.homeNote}</p>`:"") : `<p class="muted">כ-15 דקות: כרטיסיות${has("drill")?', תרגול נדב"ר':""}${has("quiz")?" ובוחן":""}.</p>
     <div class="progress"><i style="width:${(seen/total*100).toFixed(0)}%"></i></div>
     <div class="small muted">כרטיסיות: ${seen}/${total}${pn?` · נהלים שתורגלו: ${drilled}/${pn}`:""}${ST.best!=null?` · בוחן: ${ST.best}%`:""}</div>`}
     <div class="home-grid">

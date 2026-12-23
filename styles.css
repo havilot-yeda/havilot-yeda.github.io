@@ -97,11 +97,8 @@ footer{max-width:760px;margin:0 auto;padding:0 14px 40px;font-size:.78rem;color:
   header,nav,.pager,.no-print,footer .no-print{display:none!important}
   body{background:#fff;color:#000}
   main{padding:0;max-width:none}
-  .view{display:none!important}
-  #printAll{display:block!important}
-  #printAll .card{page-break-after:always;break-after:page;border:1px solid #999;box-shadow:none}
 }
-#printAll{display:none}
+.warnbtn{display:block;width:100%;margin:8px 0;text-align:start;font:inherit;font-weight:600;color:var(--warn);cursor:pointer;border:1px solid color-mix(in srgb,var(--warn) 55%,transparent)}
 /* ---------- hub ---------- */
 header .back{display:inline-block;color:#cfd9e6;text-decoration:none;font-size:.85rem;margin-bottom:4px}
 header .row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
