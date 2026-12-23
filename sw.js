@@ -18,6 +18,7 @@ self.addEventListener("activate", e=>{ e.waitUntil(self.clients.claim()); });
 self.addEventListener("fetch", e=>{
   const req = e.request;
   if(req.method!=="GET" || new URL(req.url).origin!==location.origin) return;
+  if(new URL(req.url).search==="?video") return;   // סרטונים: ישר מהרשת, לא נשמרים במכשיר
   e.respondWith((async()=>{
     const cache = await caches.open(CACHE);
     try{

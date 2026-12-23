@@ -93,7 +93,7 @@ function whereNow(){
   if(tab==="cards"){ const c = P.cards[ci]; return `כרטיסייה ${ci+1}: ${c ? strip(c.title) : ""}`; }
   if(tab==="drill") return D ? `נדב"ר: ${D.p.title} · קריאה ${Math.min(D.i+1, D.p.calls.length)}` : 'נדב"ר: רשימת הנהלים';
   if(tab==="quiz") return Q ? (Q.i < Q.items.length ? `בוחן: שאלה ${Q.i+1} – ${strip(Q.items[Q.i].q)}` : "בוחן: סיכום") : "בוחן: פתיחה";
-  if(tab==="world") return "מהעולם";
+  if(tab==="world") return vidTab();
   return "דף החבילה";
 }
 function mountReportFab(){
@@ -242,15 +242,15 @@ function loadScript(src){ return new Promise((ok,bad)=>{ const s=document.create
 const ITER = 200000, MARK = "/*KH1*/\n", PASS_KEY = "kh:pass";
 let MODE = "plain", PASS = null, REGBUF = null;
 const te = new TextEncoder(), td = new TextDecoder();
-async function decryptBuf(buf, pass){
+async function decryptBuf(buf, pass, raw){   // raw: מחזיר בייטים (סרטון) במקום טקסט
   const b = new Uint8Array(buf);
   if(td.decode(b.slice(0,8)) !== "Salted__") throw new Error("format");
   const base = await crypto.subtle.importKey("raw", te.encode(pass), "PBKDF2", false, ["deriveBits"]);
   const bits = new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2", salt:b.slice(8,16), iterations:ITER, hash:"SHA-256"}, base, 384));
   const key = await crypto.subtle.importKey("raw", bits.slice(0,32), "AES-CBC", false, ["decrypt"]);
-  const s = td.decode(await crypto.subtle.decrypt({name:"AES-CBC", iv:bits.slice(32,48)}, key, b.slice(16)));
-  if(!s.startsWith(MARK)) throw new Error("password");
-  return s.slice(MARK.length);
+  const out = new Uint8Array(await crypto.subtle.decrypt({name:"AES-CBC", iv:bits.slice(32,48)}, key, b.subarray(16)));
+  if(td.decode(out.subarray(0, MARK.length)) !== MARK) throw new Error("password");
+  return raw ? out.subarray(MARK.length) : td.decode(out.subarray(MARK.length));
 }
 const runJS = code => (0, eval)(code);
 async function encName(id){
@@ -342,6 +342,7 @@ async function route(){
   const parts = location.hash.replace(/^#\/?/,"").split("/").filter(Boolean);
   const id = parts[0], tab = parts[1] || "home", n = parts[2] || null;   // n = מספר כרטיסייה, או id שלה (#/heavy/cards/tkRun)
   $("#main").className = "";
+  vidStop();   // יוצאים ממסך הסרטונים – עוצרים הורדה ומשחררים זיכרון
   document.body.classList.toggle("in-admin", id==="admin");   // במסך המנהל אין כפתור ⚑
   if(!id || id==="admin" || (P && P.id!==id)){ csEnd(); quizPartial(); }   // יציאה מחבילה – שולחים את זמן הכרטיסיות
   else if(tab!=="cards") csPause();
@@ -439,7 +440,7 @@ function tabsFor(){
   const t=[["home","בית"],["cards",P.cardsTab||"כרטיסיות"]];   // cardsTab: שם אחר לטאב (למשל בחבילת משחק)
   if(procs().length) t.push(["drill",'נדב"ר']);
   if(P.quiz && P.quiz.length) t.push(["quiz","בוחן"]);
-  if(P.videos && P.videos.length) t.push(["world","מהעולם"]);
+  if(P.videos && P.videos.length) t.push(["world", vidTab()]);
   return t;
 }
 function renderShell(tab){
@@ -475,7 +476,7 @@ function renderPkgHome(){
         : `<button onclick="go('#/${P.id}/cards/${ci+1}')"><b>${ic("cards")} כרטיסיות</b><span>${total} כרטיסיות</span></button>`}
       ${has("drill")?`<button onclick="D=null;go('#/${P.id}/drill')"><b>${ic("order")} תרגול נדב"ר</b><span>מסדרים את הקריאות לפי הסדר</span></button>`:""}
       ${has("quiz")?`<button onclick="go('#/${P.id}/quiz')"><b>${ic("quiz")} בוחן</b><span>${P.quiz.length} שאלות עם משוב</span></button>`:""}
-      ${has("world")?`<button onclick="go('#/${P.id}/world')"><b>${ic("globe")} מהעולם</b><span>${P.videos.length} סרטונים נבחרים</span></button>`:""}
+      ${has("world")?`<button onclick="go('#/${P.id}/world')"><b>${ic(vidTab()==="סרטונים"?"play":"globe")} ${vidTab()}</b><span>${P.videos.length===1?"סרטון אחד":P.videos.length+" סרטונים"+(vidTab()==="סרטונים"?"":" נבחרים")}</span></button>`:""}
     </div>
     <div style="margin-top:12px">${reportBtn("דף החבילה")}</div></div>`;
 }
@@ -538,7 +539,8 @@ function renderCards(){
       <button class="btn${last?" acc":""}" id="next" aria-label="הבא">${last?(P.quiz&&P.quiz.length?"לבוחן":"סיום"):"←"}</button></div>
     <div class="progress thin"><i style="width:${((ci+1)/N*100).toFixed(0)}%"></i></div>
     <div id="cardBox">${cardHTML(c)}</div>
-    ${cps.length?`<div class="cdrills no-print">${cps.map(p=>`<button class="btn acc" onclick="startDrill('${p.id}')">${ic("order")} ${p===c?"תרגל את הנדב\"ר":"תרגול: "+p.title}</button>`).join("")}</div>`:""}`;
+    ${cps.length?`<div class="cdrills no-print">${cps.map(p=>`<button class="btn acc" onclick="startDrill('${p.id}')">${ic("order")} ${p===c?"תרגל את הנדב\"ר":"תרגול: "+p.title}</button>`).join("")}</div>`:""}
+    ${(P.videos||[]).map((v,i)=>v.f&&(v.links||[]).includes(c.id)?`<div class="cdrills no-print"><button class="btn ghost" onclick="openVideo(${i})">${ic("play")} סרטון: ${v.t}</button></div>`:"").join("")}`;
   fitCard();
   $("#jump").onchange = e => setCard(+e.target.value);
   if(c.widget && P.widgets && P.widgets[c.widget] && P.widgets[c.widget].mount) P.widgets[c.widget].mount($("#w-"+c.widget));
@@ -672,11 +674,42 @@ function renderQuiz(){
 /* =====================================================================
    WORLD – videos
    ===================================================================== */
+/* שני סוגי סרטונים ב-videos: u = קישור ליוטיוב · f = קובץ mp4 משלנו ב-packages/<id>/videos/.
+   קובץ משלנו עולה מוצפן (build.sh), יורד רק בלחיצה, נפתח בדפדפן ומתנגן בתוך האתר. לא נשמר במכשיר. */
+const vidTab = () => P.videos.some(v=>v.f) ? "סרטונים" : "מהעולם";
+const vidPlain = f => `packages/${P.id}/videos/${encodeURIComponent(f)}`;
+let VURL = null, VRUN = 0;
+function vidStop(){ VRUN++; if(VURL){ URL.revokeObjectURL(VURL); VURL=null; } }
+async function playVideo(i){
+  vidStop(); const run = VRUN, v = P.videos[i], pid = P.id, box = $("#vid"+i);
+  document.querySelectorAll(".vidbox").forEach((b,k)=>{ if(k!==i) b.innerHTML = ""; });
+  const alive = () => run===VRUN && box.isConnected;
+  try{
+    let src = vidPlain(v.f);
+    if(MODE==="enc"){
+      box.innerHTML = `<div class="muted small" id="vidmsg">טוען…</div><div class="progress"><i style="width:0%"></i></div>`;
+      const r = await fetch((await encName(`video:${pid}/${v.f}`)) + "?video"); if(!r.ok) throw new Error("missing");
+      const total = +r.headers.get("content-length") || 0, rd = r.body.getReader(), parts = []; let got = 0;
+      for(;;){ const {done, value} = await rd.read(); if(done) break; if(!alive()){ rd.cancel(); return; }
+        parts.push(value); got += value.length;
+        if(total) box.querySelector("i").style.width = Math.min(100, got/total*100).toFixed(0)+"%";
+        $("#vidmsg").textContent = `טוען… ${(got/1e6).toFixed(0)}${total?` מתוך ${(total/1e6).toFixed(0)}`:""} MB`; }
+      const bytes = await decryptBuf(await new Blob(parts).arrayBuffer(), PASS, true);
+      if(!alive()) return;
+      src = VURL = URL.createObjectURL(new Blob([bytes], {type:"video/mp4"}));
+    }
+    box.innerHTML = `<video controls playsinline preload="metadata" src="${src}"></video>`;
+    box.firstChild.play().catch(()=>{});   // אם הדפדפן חוסם ניגון אוטומטי – לוחצים על ▶ בנגן
+  }catch(e){ if(alive()) box.innerHTML = `<div class="warn">${navigator.onLine ? "הסרטון לא נטען. נסה שוב." : "צריך אינטרנט כדי לצפות בסרטון."}</div>`; }
+}
+function openVideo(i){ go(`#/${P.id}/world`); setTimeout(()=>$("#vid"+i)?.closest(".src").scrollIntoView({block:"center"}), 60); }
 function renderWorld(){
-  $("#view").innerHTML=`<div class="banner">${P.videos.length} סרטונים שממחישים נקודות מהחבילה. אלה לא תורת הטייסת. צריך אינטרנט כדי לצפות.</div>
-    <div class="list">${P.videos.map((v,i)=>`<div class="src"><span class="chip">${i+1}</span><h4 dir="ltr" style="margin-top:6px;text-align:right">${v.t}</h4><div class="meta">${v.by||""}${v.d?`<span class="vdate">${ic("cal")} פורסם ${v.d}</span>`:""}</div>
+  const own = P.videos.some(v=>v.f);
+  $("#view").innerHTML=`<div class="banner">${own ? `${P.videos.length===1?"סרטון אחד":P.videos.length+" סרטונים"} מהטייסת. צריך אינטרנט כדי לצפות, ועדיף ב-WiFi.` : `${P.videos.length} סרטונים שממחישים נקודות מהחבילה. אלה לא תורת הטייסת. צריך אינטרנט כדי לצפות.`}</div>
+    <div class="list">${P.videos.map((v,i)=>`<div class="src"><span class="chip">${i+1}</span><h4 dir="${v.f?"rtl":"ltr"}" style="margin-top:6px;text-align:right">${v.t}</h4><div class="meta">${v.by||""}${v.d?`<span class="vdate">${ic("cal")} פורסם ${v.d}</span>`:""}</div>
       ${v.look?`<div class="cmpnote">${v.look}</div>`:""}
-      <div class="pager" style="margin-bottom:0;flex-wrap:wrap"><a class="btn acc" href="${v.u}" target="_blank" rel="noopener noreferrer">${ic("play")} צפייה ביוטיוב</a><span>${reportBtn(`סרטון ${i+1}: ${v.t}`)} ${(v.links||[]).filter(cardById).map(id=>`<button class="btn ghost small" onclick="openCard('${id}')">${cardById(id).title}</button>`).join(" ")}</span></div></div>`).join("")}</div>`;
+      ${v.f?`<div class="vidbox" id="vid${i}"></div>`:""}
+      <div class="pager" style="margin-bottom:0;flex-wrap:wrap">${v.f ? `<button class="btn acc" onclick="playVideo(${i})">${ic("play")} צפייה${v.len?` (${v.len})`:""}</button>` : `<a class="btn acc" href="${v.u}" target="_blank" rel="noopener noreferrer">${ic("play")} צפייה ביוטיוב</a>`}<span>${reportBtn(`סרטון ${i+1}: ${v.t}`)} ${(v.links||[]).filter(cardById).map(id=>`<button class="btn ghost small" onclick="openCard('${id}')">${cardById(id).title}</button>`).join(" ")}</span></div></div>`).join("")}</div>`;
 }
 
 /* =====================================================================
