@@ -29,6 +29,10 @@ const ICONS = {
   order:  `<path d="M4 6h10M4 12h10M4 18h10"/><path d="M19 5v14M16 16l3 3 3-3"/>`
 };
 const ic = k => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]||""}</svg>`;
+/* קישור חזרה לאתר 124, שממנו נכנסים לכאן (הוא פותח אותנו בכרטיסייה חדשה, ולכן "אחורה" של הדפדפן לא מחזיר אליו).
+   נמצא כאן ולא ב-registry.js כדי שיופיע גם במסך הסיסמה. ריק = בלי כפתור. */
+const HOST_URL = "https://ha-tkufatit.pages.dev/home";
+const hostBar = title => `<div class="bar">${HOST_URL ? `<a class="back host" href="${HOST_URL}" aria-label="חזרה לאתר 124">${ic("back")}<span>אתר 124</span></a>` : ""}<h1>${title}</h1></div>`;
 const KH = { register(p){ PK[p.id] = p; }, icon: ic };
 
 const $ = s => document.querySelector(s);
@@ -267,17 +271,21 @@ async function unlock(pass, remember){
     runJS(await decryptBuf(REGBUF, pass));
     PASS = pass; REG = self.KH_REGISTRY || []; SITE = self.KH_SITE || {};
     try{ (remember ? localStorage : sessionStorage).setItem(PASS_KEY, pass); }catch(e){}
+    if(remember && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});   // מבקשים מהדפדפן לא למחוק את הזיכרון של האתר
     return true;
   }catch(e){ return false; }
 }
 function renderLock(err){
   document.title = "חבילות ידע";
   $("#hdr").className = "hub";
-  $("#hdr").innerHTML = `<h1>חבילות ידע</h1><div class="sub">הכניסה בסיסמה</div>`;
+  $("#hdr").innerHTML = `${hostBar("חבילות ידע")}<div class="sub">הכניסה בסיסמה</div>`;
   $("#main").innerHTML = `<form class="card" id="lockForm" style="max-width:420px;margin:20px auto">
       <h2>${ic("lock")} כניסה</h2><p class="muted">הקלד את הסיסמה שקיבלת.</p>
-      <input id="pw" type="password" autocomplete="current-password" required style="width:100%;font:inherit;padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink)">
+      <!-- שם משתמש קבוע ונסתר: בלעדיו מנהלי סיסמאות (iPhone / Google) לא תמיד מציעים לשמור ולמלא (עם Face ID / טביעת אצבע) -->
+      <input type="text" name="username" autocomplete="username" value="חבילות ידע" readonly tabindex="-1" aria-hidden="true" style="position:absolute;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none">
+      <input id="pw" name="password" type="password" autocomplete="current-password" aria-label="סיסמה" required style="width:100%;font:inherit;padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink)">
       <label class="small" style="display:block;margin:10px 0"><input type="checkbox" id="rem" checked> לזכור במכשיר הזה</label>
+      <p class="muted small" style="margin:0 0 10px">אם הטלפון מציע לשמור את הסיסמה, כדאי לאשר.</p>
       <div class="fb bad" id="pwErr">${err||""}</div>
       <button class="btn acc" id="pwBtn" style="width:100%;margin-top:6px">כניסה</button></form>`;
   $("#ftr").innerHTML = "";
@@ -386,7 +394,7 @@ let HUB_PART = null;
 function renderHub(){
   document.title = SITE.title || "חבילות ידע";
   $("#hdr").className = "hub";
-  $("#hdr").innerHTML = `<h1>${SITE.title||"חבילות ידע"}</h1><div class="sub">${SITE.subtitle||""}</div>`;
+  $("#hdr").innerHTML = `${hostBar(SITE.title||"חבילות ידע")}<div class="sub">${SITE.subtitle||""}</div>`;
   const parts = PARTS().filter(p => MODE==="plain" || !p.hidden), canOpen = p => p.open || MODE === "plain";
   if(!HUB_PART){ try{ HUB_PART = localStorage.getItem("kh:part"); }catch(e){} }
   if(!parts.some(p => p.id === HUB_PART && canOpen(p))) HUB_PART = (parts.find(p => p.open) || parts[0]).id;

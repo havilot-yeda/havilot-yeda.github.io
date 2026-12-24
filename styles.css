@@ -204,6 +204,7 @@ header:not(.hub) nav.tabs{margin-top:2px}
 header:not(.hub) nav.tabs button{padding:6px 10px;font-size:.9rem}
 header.hub{padding:10px 14px 10px}
 header.hub .bar{margin-bottom:2px}
+header .bar .back.host{width:auto;gap:5px;padding:0 12px 0 14px;border-radius:99px;font-size:.88rem;font-weight:600;white-space:nowrap}
 main{padding-top:10px}
 /* ---------- כרטיסיות: ניווט קומפקטי + סרגלים נפתחים ---------- */
 .cnav{display:flex;gap:6px;align-items:center;margin-bottom:6px}
