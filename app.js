@@ -602,6 +602,7 @@ function renderDrill(){
     <div class="progress"><i style="width:${(i/N*100).toFixed(0)}%"></i></div>
     ${i?callsHTML(p.calls.slice(0,i)):""}
     <div class="slot">${i+1}. ${i?"מה הקריאה הבאה?":"מה פותח את הנוהל?"}</div>
+    ${D.revealed&&!i?`<p class="muted small" style="margin:8px 0 0">הקריאות מעורבבות בכוונה – לחץ עליהן לפי הסדר הנכון.</p>`:""}
     ${D.revealed?`<div class="pool" id="pool">${D.pool.map(k=>{ const c=p.calls[k]; return `<button class="opt call w${c.w}${D.miss>=2&&sameCall(c,cur)?" hint":""}" data-k="${k}"><span class="who w${c.w}">${spk(c.w).short}</span><span>"${esc(c.t)}"</span></button>`; }).join("")}</div><div class="fb" id="fb"></div>`
       :`<div class="pager"><span class="muted small">אמור בקול את כל הנוהל...</span><button class="btn acc" id="reveal">סדר את הקריאות</button></div>`}
     <div class="pager"><button class="btn ghost" onclick="D=null;renderDrillList()">→ לרשימה</button><span class="muted small">${i}/${N}</span></div></div>`;
